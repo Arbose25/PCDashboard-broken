@@ -7,7 +7,7 @@ on:
       - "PCDashboard/**"
       - "docs/**"
       - "README.md"
-      - ".github/workflows/build-windows.yml"
+      - ".github/workflows/build-windows-test.yml"
   workflow_dispatch:
 
 permissions:
