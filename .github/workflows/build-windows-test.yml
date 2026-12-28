@@ -8,6 +8,7 @@ on:
       - "docs/**"
       - "README.md"
       - ".github/workflows/build-windows-test.yml"
+      - "PCDashboard/launcher.py"
   workflow_dispatch:
 
 permissions:
