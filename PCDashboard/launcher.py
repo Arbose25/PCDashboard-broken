@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -79,41 +80,79 @@ def configure_lhm(exe: Path) -> None:
 
 
 def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedProcess:
-    """Open the local HTML file in an installed browser, never a generic office handler."""
-    packages_result = run_capture(
-        [str(adb), "-s", device, "shell", "pm", "list", "packages"], timeout=12
+    """Find an installed browser and explicitly open the dashboard in that app."""
+    package_result = run_capture(
+        [str(adb), "-s", device, "shell", "pm", "list", "packages"], timeout=15
     )
+
     installed = set()
-    for line in packages_result.stdout.splitlines():
-        line = line.strip()
-        if line.startswith("package:"):
-            installed.add(line.split(":", 1)[1])
+    for line in package_result.stdout.splitlines():
+        match = re.search(r"package:([A-Za-z0-9_.]+)", line.strip(), re.IGNORECASE)
+        if match:
+            installed.add(match.group(1).lower())
 
     browser_packages = [
-        "com.android.browser",
         "com.android.chrome",
+        "com.google.android.apps.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
         "org.mozilla.firefox",
+        "org.mozilla.firefox_beta",
+        "org.mozilla.firefox_nightly",
+        "org.mozilla.fenix",
+        "org.mozilla.fennec_fdroid",
+        "com.android.browser",
         "com.microsoft.emmx",
         "com.brave.browser",
+        "org.chromium.chrome",
     ]
 
-    for package in browser_packages:
-        if package not in installed:
-            continue
+    # Verify candidates individually if this Android build formats package-list output differently.
+    candidates = [pkg for pkg in browser_packages if pkg in installed]
+    if not candidates:
+        for package in browser_packages:
+            path_result = run_capture(
+                [str(adb), "-s", device, "shell", "pm", "path", package], timeout=8
+            )
+            if path_result.returncode == 0 and "package:" in path_result.stdout.lower():
+                candidates.append(package)
+
+    attempts = []
+    dashboard_uri = "file:///sdcard/PCDashboard/index.html"
+
+    for package in candidates:
         result = run_capture([
             str(adb), "-s", device, "shell", "am", "start",
             "-a", "android.intent.action.VIEW",
-            "-d", "file:///sdcard/PCDashboard/index.html",
+            "-c", "android.intent.category.BROWSABLE",
+            "-d", dashboard_uri,
             "-t", "text/html",
             "-p", package,
-        ], timeout=15)
-        if result.returncode == 0 and "Error" not in (result.stdout + result.stderr):
+        ], timeout=20)
+
+        output = (result.stdout + "\n" + result.stderr).strip()
+        lower_output = output.lower()
+        failed = (
+            result.returncode != 0
+            or "error:" in lower_output
+            or "exception" in lower_output
+            or "unable to resolve" in lower_output
+            or "no activity found" in lower_output
+            or "permission denial" in lower_output
+        )
+        attempts.append(f"{package}: {output or 'no response'}")
+        if not failed:
             return result
 
+    found = ", ".join(sorted(installed)) if installed else "pm list packages returned no package IDs"
+    attempt_text = "\n".join(attempts) if attempts else "No candidate browser package was detected."
+
     raise RuntimeError(
-        "No supported Android browser was found, or the browser could not open the dashboard. "
-        "Install/enable Chrome or another browser, then press Open tablet dashboard. "
-        "PC Dashboard deliberately does not open HTML in WPS Office."
+        "PC Dashboard could not open the HTML file in an Android browser.\n\n"
+        f"Detected browser candidates: {', '.join(candidates) if candidates else 'none'}\n"
+        f"Installed package query: {found}\n\n"
+        f"Browser launch results:\n{attempt_text}\n\n"
+        "Please send this diagnostic message. PC Dashboard did not open the file in WPS Office."
     )
 
 
