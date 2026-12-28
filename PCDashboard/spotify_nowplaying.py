@@ -7,8 +7,9 @@ from winsdk.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionManager
 )
 
-ARTWORK = r"C:\PCDashboard\album_art.jpg"
-TEMP_ARTWORK = r"C:\PCDashboard\album_art.tmp"
+ROOT = os.environ.get("PCDASHBOARD_ROOT", os.path.dirname(os.path.abspath(__file__)))
+ARTWORK = os.path.join(ROOT, "album_art.jpg")
+TEMP_ARTWORK = os.path.join(ROOT, "album_art.tmp")
 
 async def get_spotify():
 
