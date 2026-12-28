@@ -1,0 +1,146 @@
+name: Build PC Dashboard for Windows
+
+on:
+  push:
+    branches: [fix/android-browser-detection]
+    paths:
+      - "PCDashboard/**"
+      - "docs/**"
+      - "README.md"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller winsdk
+
+      - name: Prepare portable folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = Join-Path $PWD "dist\PCDashboard"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $dist "platform-tools") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $dist "LibreHardwareMonitor") | Out-Null
+
+          Copy-Item "PCDashboard\monitor-v6.ps1" $dist
+          Copy-Item "PCDashboard\spotify_nowplaying.py" $dist
+          if (Test-Path "PCDashboard\index.html") {
+            Copy-Item "PCDashboard\index.html" $dist
+          }
+          if (Test-Path "PCDashboard\album_art.jpg") {
+            Copy-Item "PCDashboard\album_art.jpg" $dist
+          }
+
+      - name: Download official Android platform-tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "platform-tools.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "platform-tools"
+          Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          Copy-Item (Join-Path $extract "platform-tools\*") "dist\PCDashboard\platform-tools" -Recurse -Force
+          if (!(Test-Path "dist\PCDashboard\platform-tools\adb.exe")) {
+            throw "Official Android platform-tools archive did not contain adb.exe."
+          }
+
+      - name: Extract LibreHardwareMonitor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = "PCDashboard\LibreHardwareMonitor.zip"
+          if (!(Test-Path $zip)) { throw "LibreHardwareMonitor.zip is missing from PCDashboard folder." }
+          $extract = Join-Path $env:RUNNER_TEMP "lhm"
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          $exe = Get-ChildItem $extract -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
+          if (!$exe) { throw "LibreHardwareMonitor.exe was not found inside the uploaded archive." }
+          Copy-Item (Join-Path $extract "*") "dist\PCDashboard\LibreHardwareMonitor" -Recurse -Force
+          $stagedExe = Get-ChildItem "dist\PCDashboard\LibreHardwareMonitor" -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
+          if (!$stagedExe) { throw "Failed to stage LibreHardwareMonitor.exe." }
+
+      - name: Build Spotify helper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m PyInstaller --noconfirm --clean --onefile --console --name spotify_nowplaying --collect-all winsdk "PCDashboard\spotify_nowplaying.py"
+          Copy-Item "dist\spotify_nowplaying.exe" "dist\PCDashboard\spotify_nowplaying.exe"
+
+      - name: Build PC Dashboard launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --uac-admin --name PCDashboard "PCDashboard\launcher.py"
+          Copy-Item "dist\PCDashboard.exe" "dist\PCDashboard\PCDashboard.exe"
+
+      - name: Include notices and setup guide
+        shell: pwsh
+        run: |
+          @'
+          PC Dashboard - Portable Windows build
+
+          Run PCDashboard.exe. Windows will show a User Account Control prompt because hardware sensor access may require administrator privileges.
+
+          Included:
+          - PC Dashboard launcher and monitor-v6.ps1
+          - Android Debug Bridge from Google's official Android SDK Platform-Tools
+          - LibreHardwareMonitor (see its license and notices in its distribution)
+          - Spotify Now Playing helper
+
+          Android:
+          1. Enable Developer options and USB debugging on the Android device.
+          2. Connect the device with a data-capable USB cable.
+          3. Unlock the device and accept the USB debugging authorization prompt.
+          4. Select the device in PC Dashboard and press START ALL.
+
+          LibreHardwareMonitor's local sensor API is configured to listen on 127.0.0.1:8085.
+          Spotify integration requires the Spotify Windows app and a supported Windows media session.
+          Hardware temperature sensors vary by hardware; unsupported readings may show N/A.
+
+          This build is a portable folder. Keep the whole folder together; do not move only the EXE.
+          '@ | Set-Content "dist\PCDashboard\README-FIRST.txt" -Encoding UTF8
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
+          & $iscc "PCDashboard\PCDashboard-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\PCDashboard\*" -DestinationPath "dist\PCDashboard-Portable-Windows-x64.zip" -Force
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: PCDashboard-Portable-Windows-x64
+          path: |
+            dist/PCDashboard-Portable-Windows-x64.zip
+            dist/PCDashboard-Setup-Windows-x64.exe
+            dist/PCDashboard/PCDashboard.exe
+          if-no-files-found: error
+          retention-days: 30
+
