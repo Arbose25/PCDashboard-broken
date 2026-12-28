@@ -124,7 +124,6 @@ def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedPro
         result = run_capture([
             str(adb), "-s", device, "shell", "am", "start",
             "-a", "android.intent.action.VIEW",
-            "-c", "android.intent.category.BROWSABLE",
             "-d", dashboard_uri,
             "-t", "text/html",
             "-p", package,
@@ -144,15 +143,14 @@ def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedPro
         if not failed:
             return result
 
-    found = ", ".join(sorted(installed)) if installed else "pm list packages returned no package IDs"
     attempt_text = "\n".join(attempts) if attempts else "No candidate browser package was detected."
 
     raise RuntimeError(
-        "PC Dashboard could not open the HTML file in an Android browser.\n\n"
-        f"Detected browser candidates: {', '.join(candidates) if candidates else 'none'}\n"
-        f"Installed package query: {found}\n\n"
-        f"Browser launch results:\n{attempt_text}\n\n"
-        "Please send this diagnostic message. PC Dashboard did not open the file in WPS Office."
+        "PC Dashboard detected browser packages but Android could not resolve the local HTML file.\n\n"
+        f"Browser candidates: {', '.join(candidates) if candidates else 'none'}\n"
+        f"Launch results:\n{attempt_text}\n\n"
+        "The BROWSABLE category has been omitted for local file URLs. "
+        "Please send this diagnostic message."
     )
 
 
