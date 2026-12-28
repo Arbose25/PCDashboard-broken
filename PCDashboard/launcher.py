@@ -79,79 +79,6 @@ def configure_lhm(exe: Path) -> None:
     tree.write(config, encoding="utf-8", xml_declaration=True)
 
 
-def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedProcess:
-    """Find an installed browser and explicitly open the dashboard in that app."""
-    package_result = run_capture(
-        [str(adb), "-s", device, "shell", "pm", "list", "packages"], timeout=15
-    )
-
-    installed = set()
-    for line in package_result.stdout.splitlines():
-        match = re.search(r"package:([A-Za-z0-9_.]+)", line.strip(), re.IGNORECASE)
-        if match:
-            installed.add(match.group(1).lower())
-
-    browser_packages = [
-        "com.android.chrome",
-        "com.google.android.apps.chrome",
-        "com.chrome.beta",
-        "com.chrome.dev",
-        "org.mozilla.firefox",
-        "org.mozilla.firefox_beta",
-        "org.mozilla.firefox_nightly",
-        "org.mozilla.fenix",
-        "org.mozilla.fennec_fdroid",
-        "com.android.browser",
-        "com.microsoft.emmx",
-        "com.brave.browser",
-        "org.chromium.chrome",
-    ]
-
-    # Verify candidates individually if this Android build formats package-list output differently.
-    candidates = [pkg for pkg in browser_packages if pkg in installed]
-    if not candidates:
-        for package in browser_packages:
-            path_result = run_capture(
-                [str(adb), "-s", device, "shell", "pm", "path", package], timeout=8
-            )
-            if path_result.returncode == 0 and "package:" in path_result.stdout.lower():
-                candidates.append(package)
-
-    attempts = []
-    dashboard_uri = "file:///sdcard/PCDashboard/index.html"
-
-    for package in candidates:
-        result = run_capture([
-            str(adb), "-s", device, "shell", "am", "start",
-            "-a", "android.intent.action.VIEW",
-            "-d", dashboard_uri,
-            "-t", "text/html",
-            "-p", package,
-        ], timeout=20)
-
-        output = (result.stdout + "\n" + result.stderr).strip()
-        lower_output = output.lower()
-        failed = (
-            result.returncode != 0
-            or "error:" in lower_output
-            or "exception" in lower_output
-            or "unable to resolve" in lower_output
-            or "no activity found" in lower_output
-            or "permission denial" in lower_output
-        )
-        attempts.append(f"{package}: {output or 'no response'}")
-        if not failed:
-            return result
-
-    attempt_text = "\n".join(attempts) if attempts else "No candidate browser package was detected."
-
-    raise RuntimeError(
-        "PC Dashboard detected browser packages but Android could not resolve the local HTML file.\n\n"
-        f"Browser candidates: {', '.join(candidates) if candidates else 'none'}\n"
-        f"Launch results:\n{attempt_text}\n\n"
-        "The BROWSABLE category has been omitted for local file URLs. "
-        "Please send this diagnostic message."
-    )
 
 
 class DashboardApp:
@@ -164,6 +91,7 @@ class DashboardApp:
         self.events: queue.Queue[tuple[str, str]] = queue.Queue()
         self.adb = ROOT / "platform-tools" / "adb.exe"
         self.monitor_script = ROOT / "monitor-v6.ps1"
+        self.viewer_apk = ROOT / "PCDashboardViewer.apk"
         self.spotify_exe = ROOT / "spotify_nowplaying.exe"
         self.html_file = ROOT / "index.html"
         self.art_file = ROOT / "album_art.jpg"
@@ -461,9 +389,26 @@ class DashboardApp:
                 if art.returncode != 0:
                     self.post("message", "Dashboard transferred; album artwork transfer failed.")
             self.post("status", "adb|Connected: " + device)
-            opened = open_dashboard_in_browser(self.adb, device)
-            if opened.returncode != 0:
-                raise RuntimeError("Dashboard transferred, but Android could not open it:\n" + opened.stderr)
+            if not self.viewer_apk.is_file():
+                raise RuntimeError("PCDashboardViewer.apk is missing from the application folder.")
+            install = run_capture([
+                str(self.adb), "-s", device, "install", "-r", str(self.viewer_apk)
+            ], timeout=90)
+            if install.returncode != 0 or "success" not in (install.stdout + install.stderr).lower():
+                raise RuntimeError(
+                    "Could not install the Android USB viewer APK.\n"
+                    + install.stdout + "\n" + install.stderr
+                )
+
+            opened = run_capture([
+                str(self.adb), "-s", device, "shell", "am", "start",
+                "-n", "com.pcdashboard.viewer/.MainActivity"
+            ], timeout=20)
+            if opened.returncode != 0 or "error" in (opened.stdout + opened.stderr).lower():
+                raise RuntimeError(
+                    "Dashboard was transferred, but the USB viewer could not start.\n"
+                    + opened.stdout + "\n" + opened.stderr
+                )
             self.post("status", "tablet|Opening dashboard in Android browser…")
             self.post("started", "ok")
         except Exception as exc:
@@ -476,7 +421,10 @@ class DashboardApp:
             messagebox.showinfo("PC Dashboard", "No Android device selected.")
             return
         try:
-            result = open_dashboard_in_browser(self.adb, device)
+            result = run_capture([
+                str(self.adb), "-s", device, "shell", "am", "start",
+                "-n", "com.pcdashboard.viewer/.MainActivity"
+            ], timeout=20)
             if result.returncode != 0:
                 messagebox.showerror("PC Dashboard", result.stderr or result.stdout)
         except Exception as exc:
