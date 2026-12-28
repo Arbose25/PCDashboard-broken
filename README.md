@@ -11,6 +11,10 @@ Open the repository's **[Releases](https://github.com/Arbose25/PCDashboard/relea
 - **PCDashboard-Setup-Windows-x64.exe** — recommended installer.
 - **PCDashboard-Portable-Windows-x64.zip** — portable folder; extract the complete ZIP and run `PCDashboard.exe`.
 
+## Installation guide
+
+Read the full **[Installation and User Guide](docs/INSTALLATION.md)** for Android USB debugging setup, first launch, usage, troubleshooting, and compatibility notes.
+
 Do not download the temporary GitHub Actions artifact for normal use when a Release is available. Release downloads are intended to remain available.
 
 ## What it does
