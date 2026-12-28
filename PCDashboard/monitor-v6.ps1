@@ -164,13 +164,20 @@ function Find-LHMSensor($nodes, $sensorId) {
     return $null
 }
 
-function Find-LHMTemperature($nodes, $pattern) {
+function Find-LHMHardwareTemperature($nodes, $hardwarePattern, $sensorPattern, $insideHardware = $false) {
     foreach ($node in $nodes) {
-        if ($node.Type -eq "Temperature" -and [string]$node.Value -and [string]$node.Name -match $pattern) {
+        $hardwareFound = $insideHardware
+        if ([string]$node.Text -match $hardwarePattern) {
+            $hardwareFound = $true
+        }
+
+        if ($hardwareFound -and $node.Type -eq "Temperature" -and
+            [string]$node.Value -and [string]$node.Text -match $sensorPattern) {
             return $node
         }
+
         if ($node.Children) {
-            $found = Find-LHMTemperature $node.Children $pattern
+            $found = Find-LHMHardwareTemperature $node.Children $hardwarePattern $sensorPattern $hardwareFound
             if ($null -ne $found) { return $found }
         }
     }
@@ -183,13 +190,12 @@ function Get-Temperature($kind) {
         $sensor = $null
 
         if ($kind -eq "GPU") {
-            $sensor = Find-LHMTemperature $data "GPU Core|GPU Temperature|Core"
+            # Search only inside a graphics-adapter hardware node.
+            $sensor = Find-LHMHardwareTemperature $data "NVIDIA|GeForce|RTX|GTX|Radeon|Intel Arc|GPU" "GPU Core|GPU Temperature|Core"
         }
         elseif ($kind -eq "CPU") {
-            $sensor = Find-LHMTemperature $data "CPU Package|Tctl/Tdie|CPU Die|Core #1|Core 1"
-            if ($null -eq $sensor) {
-                $sensor = Find-LHMTemperature $data "Core"
-            }
+            # Search only inside a CPU hardware node, preferring package temperatures.
+            $sensor = Find-LHMHardwareTemperature $data "AMD Ryzen|AMD CPU|Intel Core|Intel CPU|CPU" "Package|Tctl/Tdie|Die|Core"
         }
 
         if ($null -ne $sensor) {
