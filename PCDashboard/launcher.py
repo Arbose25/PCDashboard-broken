@@ -51,7 +51,7 @@ def find_lhm_exe() -> Path | None:
 
 def configure_lhm(exe: Path) -> None:
     """Enable LHM's built-in HTTP sensor server in its adjacent .config file."""
-    config = exe.with_suffix(exe.suffix + ".config")
+    config = exe.with_suffix(".config")
     if config.exists():
         tree = ET.parse(config)
         root = tree.getroot()
@@ -433,7 +433,32 @@ class DashboardApp:
         self.root.destroy()
 
 
+def acquire_single_instance() -> bool:
+    if os.name != "nt":
+        return True
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_mutex = kernel32.CreateMutexW
+    create_mutex.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    create_mutex.restype = ctypes.c_void_p
+    handle = create_mutex(None, True, "Local\\PCDashboardLauncher")
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if ctypes.get_last_error() == 183:
+        return False
+    # Keep the handle alive for the lifetime of the process.
+    global _INSTANCE_MUTEX
+    _INSTANCE_MUTEX = handle
+    return True
+
+
 def main() -> None:
+    if not acquire_single_instance():
+        temp = tk.Tk()
+        temp.withdraw()
+        messagebox.showinfo("PC Dashboard", "PC Dashboard is already running.")
+        temp.destroy()
+        return
     root = tk.Tk()
     app = DashboardApp(root)
     root.mainloop()
