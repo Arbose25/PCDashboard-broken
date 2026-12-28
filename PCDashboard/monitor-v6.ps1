@@ -48,6 +48,8 @@ if ([string]::IsNullOrWhiteSpace($device)) {
 $state = & $adb -s $device get-state 2>&1
 $result = $LASTEXITCODE
 
+& $adb -s $device shell mkdir -p /sdcard/PCDashboard | Out-Null
+
 if ($result -ne 0 -or "$state".Trim() -ne "device") {
     Write-Host "Huawei tablet not connected!"
     Write-Host $state
