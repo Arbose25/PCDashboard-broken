@@ -1,0 +1,129 @@
+name: Build PC Dashboard V2 USB test package
+
+on:
+  push:
+    branches: [v2-usb-companion]
+    paths:
+      - "PCDashboard/**"
+      - "AndroidViewer/**"
+      - ".github/workflows/build-v2-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-v2:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: "x64"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Android 4.4-compatible USB viewer APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Push-Location AndroidViewer
+          gradle --no-daemon assembleDebug
+          if ($LASTEXITCODE -ne 0) { throw "Android viewer APK build failed." }
+          Pop-Location
+          New-Item -ItemType Directory -Force -Path "dist\PCDashboard" | Out-Null
+          Copy-Item "AndroidViewer\app\build\outputs\apk\debug\app-debug.apk" "dist\PCDashboard\PCDashboardViewer.apk"
+
+      - name: Install Python build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller winsdk
+
+      - name: Prepare Windows portable folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "dist\PCDashboard"
+          New-Item -ItemType Directory -Force -Path "$dist\platform-tools" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$dist\LibreHardwareMonitor" | Out-Null
+          Copy-Item "PCDashboard\monitor-v6.ps1" $dist
+          Copy-Item "PCDashboard\spotify_nowplaying.py" $dist
+          if (Test-Path "PCDashboard\index.html") { Copy-Item "PCDashboard\index.html" $dist }
+          if (Test-Path "PCDashboard\album_art.jpg") { Copy-Item "PCDashboard\album_art.jpg" $dist }
+
+      - name: Download official Android platform-tools
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "platform-tools.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "platform-tools"
+          Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          Copy-Item (Join-Path $extract "platform-tools\*") "dist\PCDashboard\platform-tools" -Recurse -Force
+          if (!(Test-Path "dist\PCDashboard\platform-tools\adb.exe")) { throw "adb.exe missing." }
+
+      - name: Extract LibreHardwareMonitor
+        shell: pwsh
+        run: |
+          $zip = "PCDashboard\LibreHardwareMonitor.zip"
+          if (!(Test-Path $zip)) { throw "LibreHardwareMonitor.zip missing." }
+          $extract = Join-Path $env:RUNNER_TEMP "lhm"
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          $exe = Get-ChildItem $extract -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
+          if (!$exe) { throw "LibreHardwareMonitor.exe not found." }
+          Copy-Item (Join-Path $extract "*") "dist\PCDashboard\LibreHardwareMonitor" -Recurse -Force
+
+      - name: Build Spotify helper
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --console --name spotify_nowplaying --collect-all winsdk "PCDashboard\spotify_nowplaying.py"
+          Copy-Item "dist\spotify_nowplaying.exe" "dist\PCDashboard\spotify_nowplaying.exe"
+
+      - name: Build Windows launcher
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --uac-admin --name PCDashboard "PCDashboard\launcher.py"
+          Copy-Item "dist\PCDashboard.exe" "dist\PCDashboard\PCDashboard.exe"
+
+      - name: Add V2 setup guide
+        shell: pwsh
+        run: |
+          @'
+          PC Dashboard V2 - USB-only test build
+
+          This version uses a companion Android WebView APK. It does not require Wi-Fi, internet, Bluetooth, or LAN.
+          Connect Android by USB, enable USB debugging, accept the RSA authorization prompt, then launch PCDashboard.exe.
+          The Windows launcher installs PCDashboardViewer.apk over ADB and starts it. Dashboard HTML and artwork are transferred over USB.
+          Keep the complete folder together. The viewer targets Android 4.4 (API 19) and later.
+          This is a test build; hardware and Android compatibility should be validated on the target devices.
+          '@ | Set-Content "dist\PCDashboard\README-FIRST.txt" -Encoding UTF8
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\PCDashboard\*" -DestinationPath "dist\PCDashboard-V2-USB-Portable-Windows-x64.zip" -Force
+
+      - name: Upload V2 test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: PCDashboard-V2-USB-Test
+          path: |
+            dist/PCDashboard-V2-USB-Portable-Windows-x64.zip
+            dist/PCDashboard/PCDashboard.exe
+            dist/PCDashboard/PCDashboardViewer.apk
+          if-no-files-found: error
+          retention-days: 30
