@@ -71,6 +71,7 @@ def configure_lhm(exe: Path) -> None:
         entry.set("value", value)
 
     set_setting("runWebServerMenuItem", "true")
+    set_setting("listenerIp", "127.0.0.1")
     set_setting("listenerPort", str(LHM_PORT))
     tree.write(config, encoding="utf-8", xml_declaration=True)
 
