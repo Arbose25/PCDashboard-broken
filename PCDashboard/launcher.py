@@ -73,7 +73,48 @@ def configure_lhm(exe: Path) -> None:
     set_setting("runWebServerMenuItem", "true")
     set_setting("listenerIp", "127.0.0.1")
     set_setting("listenerPort", str(LHM_PORT))
+    set_setting("startMinMenuItem", "true")
+    set_setting("minTrayMenuItem", "true")
     tree.write(config, encoding="utf-8", xml_declaration=True)
+
+
+def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedProcess:
+    """Open the local HTML file in an installed browser, never a generic office handler."""
+    packages_result = run_capture(
+        [str(adb), "-s", device, "shell", "pm", "list", "packages"], timeout=12
+    )
+    installed = set()
+    for line in packages_result.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("package:"):
+            installed.add(line.split(":", 1)[1])
+
+    browser_packages = [
+        "com.android.browser",
+        "com.android.chrome",
+        "org.mozilla.firefox",
+        "com.microsoft.emmx",
+        "com.brave.browser",
+    ]
+
+    for package in browser_packages:
+        if package not in installed:
+            continue
+        result = run_capture([
+            str(adb), "-s", device, "shell", "am", "start",
+            "-a", "android.intent.action.VIEW",
+            "-d", "file:///sdcard/PCDashboard/index.html",
+            "-t", "text/html",
+            "-p", package,
+        ], timeout=15)
+        if result.returncode == 0 and "Error" not in (result.stdout + result.stderr):
+            return result
+
+    raise RuntimeError(
+        "No supported Android browser was found, or the browser could not open the dashboard. "
+        "Install/enable Chrome or another browser, then press Open tablet dashboard. "
+        "PC Dashboard deliberately does not open HTML in WPS Office."
+    )
 
 
 class DashboardApp:
@@ -383,12 +424,7 @@ class DashboardApp:
                 if art.returncode != 0:
                     self.post("message", "Dashboard transferred; album artwork transfer failed.")
             self.post("status", "adb|Connected: " + device)
-            opened = run_capture([
-                str(self.adb), "-s", device, "shell", "am", "start",
-                "-a", "android.intent.action.VIEW",
-                "-d", "file:///sdcard/PCDashboard/index.html",
-                "-t", "text/html"
-            ], timeout=15)
+            opened = open_dashboard_in_browser(self.adb, device)
             if opened.returncode != 0:
                 raise RuntimeError("Dashboard transferred, but Android could not open it:\n" + opened.stderr)
             self.post("status", "tablet|Opening dashboard in Android browser…")
@@ -403,11 +439,7 @@ class DashboardApp:
             messagebox.showinfo("PC Dashboard", "No Android device selected.")
             return
         try:
-            result = run_capture([
-                str(self.adb), "-s", device, "shell", "am", "start",
-                "-a", "android.intent.action.VIEW",
-                "-d", "file:///sdcard/PCDashboard/index.html"
-            ])
+            result = open_dashboard_in_browser(self.adb, device)
             if result.returncode != 0:
                 messagebox.showerror("PC Dashboard", result.stderr or result.stdout)
         except Exception as exc:
