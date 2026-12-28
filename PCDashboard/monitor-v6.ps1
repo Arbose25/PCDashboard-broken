@@ -179,7 +179,7 @@ function Get-Temperature($sensorId) {
     try {
 
         $data = Invoke-RestMethod `
-            -Uri "http://localhost:8085/data.json" `
+            -Uri "http://127.0.0.1:8085/data.json" `
             -TimeoutSec 2 `
             -ErrorAction Stop
 
