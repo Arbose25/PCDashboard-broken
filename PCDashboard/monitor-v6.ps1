@@ -5,10 +5,10 @@
 # Windows 11 | USB ADB
 # ==========================================
 
-$adb = "C:\platform-tools\adb.exe"
-$folder = "C:\PCDashboard"
+$adb = if ($env:PCDASHBOARD_ADB) { $env:PCDASHBOARD_ADB } else { Join-Path $PSScriptRoot "platform-tools\adb.exe" }
+$folder = if ($env:PCDASHBOARD_ROOT) { $env:PCDASHBOARD_ROOT } else { $PSScriptRoot }
 $htmlFile = "$folder\index.html"
-$tempFile = "$folder\index.tmp.html"
+$tempFile = Join-Path $folder ("index." + $PID + ".tmp.html")
 
 $device = $env:PCDASHBOARD_DEVICE
 
