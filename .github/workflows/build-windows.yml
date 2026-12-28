@@ -72,11 +72,9 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath $extract -Force
           $exe = Get-ChildItem $extract -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
           if (!$exe) { throw "LibreHardwareMonitor.exe was not found inside the uploaded archive." }
-          Copy-Item (Join-Path $exe.Directory.FullName "*") "dist\PCDashboard\LibreHardwareMonitor" -Recurse -Force
-          if (!(Test-Path "dist\PCDashboard\LibreHardwareMonitor\LibreHardwareMonitor.exe")) {
-            $found = Get-ChildItem "dist\PCDashboard\LibreHardwareMonitor" -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
-            if (!$found) { throw "Failed to stage LibreHardwareMonitor.exe." }
-          }
+          Copy-Item (Join-Path $extract "*") "dist\PCDashboard\LibreHardwareMonitor" -Recurse -Force
+          $stagedExe = Get-ChildItem "dist\PCDashboard\LibreHardwareMonitor" -Filter "LibreHardwareMonitor.exe" -Recurse | Select-Object -First 1
+          if (!$stagedExe) { throw "Failed to stage LibreHardwareMonitor.exe." }
 
       - name: Build Spotify helper
         shell: pwsh
