@@ -265,6 +265,20 @@ class DashboardApp:
             self.post("status", "lhm|Already running (server ready)")
             return
 
+        # Avoid launching a second LHM instance when the user already opened it
+        # manually without its HTTP server enabled.
+        try:
+            existing = run_capture(
+                ["tasklist", "/FI", "IMAGENAME eq LibreHardwareMonitor.exe", "/FO", "CSV", "/NH"]
+            )
+            if "LibreHardwareMonitor.exe" in existing.stdout:
+                raise RuntimeError(
+                    "LibreHardwareMonitor is already open, but its local sensor server is not responding. "
+                    "Close the existing LibreHardwareMonitor window/tray process, then press START ALL again."
+                )
+        except FileNotFoundError:
+            pass
+
         exe = find_lhm_exe()
         if not exe:
             raise RuntimeError("LibreHardwareMonitor.exe was not found. Keep the LibreHardwareMonitor folder beside PCDashboard.exe.")
