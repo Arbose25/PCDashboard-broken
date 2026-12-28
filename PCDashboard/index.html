@@ -1,0 +1,416 @@
+﻿<!DOCTYPE html>
+<html>
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="10">
+
+<title>PC Dashboard V4</title>
+
+<style>
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background: #050505;
+    color: #ffffff;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 9px;
+    text-align: center;
+}
+
+.header {
+    overflow: hidden;
+    margin: 3px 5px 10px;
+}
+
+.header-left {
+    float: left;
+    text-align: left;
+}
+
+.header-right {
+    float: right;
+    text-align: right;
+}
+
+h2 {
+    font-size: 20px;
+    margin: 0;
+    color: #ffffff;
+    letter-spacing: 1px;
+}
+
+.date {
+    font-size: 10px;
+    color: #888888;
+    margin-top: 3px;
+}
+
+.clock {
+    font-size: 17px;
+    font-weight: bold;
+    margin-top: 2px;
+}
+
+.grid {
+    width: 100%;
+    overflow: hidden;
+}
+
+.card {
+    float: left;
+    width: 49%;
+    margin: 0.5%;
+    min-height: 78px;
+    padding: 8px 4px;
+    background: #111111;
+    border: 1px solid #303030;
+    border-radius: 9px;
+}
+
+
+.label {
+    color: #D0D0D0;
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.small {
+    color: #E0E0E0;
+    font-size: 14px;
+    font-weight: normal;
+}
+
+.graph-footer {
+    color: #BBBBBB;
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+.date {
+    font-size: 12px;
+    color: #BBBBBB;
+    margin-top: 3px;
+}
+
+
+.value {
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: bold;
+    margin: 7px 0;
+}
+
+
+.graphs {
+    width: 100%;
+    overflow: hidden;
+    margin-top: 5px;
+}
+
+.graph {
+    float: left;
+    width: 49%;
+    height: 78px;
+    margin: 0.5%;
+    padding: 6px 4px;
+    background: #111111;
+    border: 1px solid #303030;
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.graph svg {
+    display: block;
+    width: 100%;
+    height: 32px;
+    margin-top: 3px;
+}
+
+.graph-footer {
+    color: #777777;
+    font-size: 8px;
+    margin-top: 1px;
+}
+
+
+.footer {
+    clear: both;
+    padding-top: 10px;
+    color: #777777;
+    font-size: 10px;
+}
+
+.network .card {
+    min-height: 55px;
+}
+
+.network .value {
+    font-size: 19px;
+    margin: 5px 0;
+}
+
+
+
+.music-panel {
+    clear: both;
+    width: 99%;
+    margin: 5px 0.5%;
+    padding: 9px 12px;
+    background: #111111;
+    border: 1px solid #303030;
+    border-radius: 9px;
+    text-align: left;
+    min-height: 65px;
+    overflow: hidden;
+}
+
+.music-heading {
+    color: #BBBBBB;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.music-status {
+    float: right;
+    color: #FFFFFF;
+    font-size: 11px;
+}
+
+.music-title {
+    color: #FFFFFF;
+    font-size: 17px;
+    font-weight: bold;
+    margin-top: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.music-artist {
+    color: #CCCCCC;
+    font-size: 13px;
+    margin-top: 3px;
+}
+
+.music-album {
+    color: #999999;
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+/* ALBUM ARTWORK */
+
+.music-content {
+    display: table;
+    width: 100%;
+    margin-top: 7px;
+}
+
+.album-art-wrap {
+    display: table-cell;
+    width: 76px;
+    vertical-align: middle;
+}
+
+.album-art {
+    width: 76px;
+    height: 76px;
+    border-radius: 5px;
+}
+
+.music-info {
+    display: table-cell;
+    vertical-align: middle;
+    padding-left: 12px;
+    overflow: hidden;
+}
+
+.temp {
+    font-size: 18px;
+    font-weight: normal;
+    color: #CCCCCC;
+    margin-left: 7px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+
+    <div class="header-left">
+        <h2>SYSTEM MONITOR</h2>
+        <div class="date">Mon, 28 Dec 2026</div>
+    </div>
+
+    <div class="header-right">
+        <div class="clock">04:07:25 PM</div>
+        <div class="date">WINDOWS 11</div>
+    </div>
+
+</div>
+
+<div class="grid">
+
+    <div class="card">
+        <div class="label">CPU</div>
+            <div class="value">
+            14%
+        <span class="temp">74&deg;C</span>
+        </div>
+    <div class="small">PROCESSOR</div>
+    </div>
+
+    <div class="card">
+        <div class="label">GPU</div>
+        <div class="value">
+        5%
+        <span class="temp">57&deg;C</span>
+        </div>
+        <div class="small">INTEL ARC B580</div>
+    </div>
+
+    <div class="card">
+        <div class="label">MEMORY</div>
+        <div class="value">46.6%</div>
+        <div class="small">14.5 / 31.1 GB</div>
+    </div>
+
+    <div class="card">
+        <div class="label">DISK ACTIVITY</div>
+        <div class="value">0%</div>
+        <div class="small">PHYSICAL DISK</div>
+    </div>
+
+</div>
+
+<div class="graphs">
+
+    <div class="graph">
+
+        <div class="label">CPU HISTORY</div>
+
+        <svg viewBox="0 0 300 100"
+     width="100%" height="65"
+     preserveAspectRatio="none"
+     xmlns="http://www.w3.org/2000/svg">
+
+<line x1="0" y1="10" x2="300" y2="10" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="30" x2="300" y2="30" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="50" x2="300" y2="50" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="70" x2="300" y2="70" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="90" x2="300" y2="90" stroke="#333333" stroke-width="1"/>
+
+<polygon points="0,90 0,84.4 6.7,80.4 13.3,87.6 20,70.8 26.7,64.4 33.3,79.6 40,79.6 46.7,75.6 53.3,85.2 60,76.4 66.7,80.4 73.3,83.6 80,67.6 86.7,81.2 93.3,83.6 100,79.6 106.7,79.6 113.3,78 120,85.2 126.7,81.2 133.3,81.2 140,65.2 146.7,78 153.3,78.8 160,79.6 166.7,78.8 173.3,78.8 180,80.4 186.7,78.8 193.3,68.4 200,75.6 206.7,72.4 213.3,74 220,82 226.7,82 233.3,86.8 240,85.2 246.7,86 253.3,86.8 260,82.8 266.7,82.8 273.3,82 280,81.2 286.7,76.4 293.3,78 300,78.8 300,90"
+         fill="#38bdf8"
+         fill-opacity="0.13"/>
+
+<polyline points="0,84.4 6.7,80.4 13.3,87.6 20,70.8 26.7,64.4 33.3,79.6 40,79.6 46.7,75.6 53.3,85.2 60,76.4 66.7,80.4 73.3,83.6 80,67.6 86.7,81.2 93.3,83.6 100,79.6 106.7,79.6 113.3,78 120,85.2 126.7,81.2 133.3,81.2 140,65.2 146.7,78 153.3,78.8 160,79.6 166.7,78.8 173.3,78.8 180,80.4 186.7,78.8 193.3,68.4 200,75.6 206.7,72.4 213.3,74 220,82 226.7,82 233.3,86.8 240,85.2 246.7,86 253.3,86.8 260,82.8 266.7,82.8 273.3,82 280,81.2 286.7,76.4 293.3,78 300,78.8"
+          fill="none"
+          stroke="#38bdf8"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"/>
+
+</svg>
+
+        <div class="graph-footer">
+            60 SAMPLES | 0â€“100%
+        </div>
+
+    </div>
+
+    <div class="graph">
+
+        <div class="label">GPU HISTORY</div>
+
+        <svg viewBox="0 0 300 100"
+     width="100%" height="65"
+     preserveAspectRatio="none"
+     xmlns="http://www.w3.org/2000/svg">
+
+<line x1="0" y1="10" x2="300" y2="10" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="30" x2="300" y2="30" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="50" x2="300" y2="50" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="70" x2="300" y2="70" stroke="#333333" stroke-width="1"/>
+<line x1="0" y1="90" x2="300" y2="90" stroke="#333333" stroke-width="1"/>
+
+<polygon points="0,90 0,78 6.7,86 13.3,86.8 20,86 26.7,86 33.3,86 40,84.4 46.7,86 53.3,86 60,86.8 66.7,86.8 73.3,86 80,86 86.7,86.8 93.3,86 100,86 106.7,86.8 113.3,85.2 120,86.8 126.7,86.8 133.3,86 140,86 146.7,86.8 153.3,86 160,86 166.7,86 173.3,86.8 180,86 186.7,86.8 193.3,83.6 200,86 206.7,86.8 213.3,86 220,73.2 226.7,86 233.3,86.8 240,86 246.7,86 253.3,86.8 260,86.8 266.7,86 273.3,86 280,86 286.7,86.8 293.3,86 300,86 300,90"
+         fill="#a78bfa"
+         fill-opacity="0.13"/>
+
+<polyline points="0,78 6.7,86 13.3,86.8 20,86 26.7,86 33.3,86 40,84.4 46.7,86 53.3,86 60,86.8 66.7,86.8 73.3,86 80,86 86.7,86.8 93.3,86 100,86 106.7,86.8 113.3,85.2 120,86.8 126.7,86.8 133.3,86 140,86 146.7,86.8 153.3,86 160,86 166.7,86 173.3,86.8 180,86 186.7,86.8 193.3,83.6 200,86 206.7,86.8 213.3,86 220,73.2 226.7,86 233.3,86.8 240,86 246.7,86 253.3,86.8 260,86.8 266.7,86 273.3,86 280,86 286.7,86.8 293.3,86 300,86"
+          fill="none"
+          stroke="#a78bfa"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"/>
+
+</svg>
+
+        <div class="graph-footer">
+            60 SAMPLES | 0â€“100%
+        </div>
+
+    </div>
+
+</div>
+
+
+
+<div class="music-panel">
+    <div class="music-heading">
+        NOW PLAYING
+        <span class="music-status">PAUSED</span>
+    </div>
+
+    <div class="music-content">
+        <div class="album-art-wrap">
+            <img class="album-art" src="album_art.jpg" alt="Album artwork">
+        </div>
+
+        <div class="music-info">
+            <div class="music-title">MONTAGEM ALUCINANTE</div>
+            <div class="music-artist">DJ ORBITAL</div>
+            <div class="music-album">MONTAGEM ALUCINANTE</div>
+        </div>
+    </div>
+</div>
+
+
+
+<div class="grid network">
+
+    <div class="card">
+        <div class="label">DOWNLOAD</div>
+        <div class="value">0 MB/s</div>
+    </div>
+
+    <div class="card">
+        <div class="label">UPLOAD</div>
+        <div class="value">0 MB/s</div>
+    </div>
+
+</div>
+
+<div class="footer">
+
+    SYSTEM UPTIME: 0D 11H 26M<br>
+    MONOCHROME EDITION | USB MONITORING<br>
+    UPDATED: 04:07:25 PM
+
+</div>
+
+</body>
+</html>
