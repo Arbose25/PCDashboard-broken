@@ -28,6 +28,3 @@ Source: "dist\PCDashboard\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 [Icons]
 Name: "{group}\PC Dashboard"; Filename: "{app}\PCDashboard.exe"
 Name: "{autodesktop}\PC Dashboard"; Filename: "{app}\PCDashboard.exe"; Tasks: desktopicon
-
-[Run]
-Filename: "{app}\PCDashboard.exe"; Description: "Launch PC Dashboard"; Flags: postinstall nowait skipifsilent
