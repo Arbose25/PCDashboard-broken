@@ -99,6 +99,10 @@ class DashboardApp:
         self.refresh_devices()
         self.root.after(150, self._process_events)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+        # One-click behavior: if an authorized Android device is already connected,
+        # start the complete PC + tablet pipeline automatically after the window appears.
+        if self.device_combo.get().strip():
+            self.root.after(1200, self.start_all)
 
     def _build_ui(self) -> None:
         style = ttk.Style()
