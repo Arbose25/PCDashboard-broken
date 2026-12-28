@@ -10,7 +10,7 @@ $folder = "C:\PCDashboard"
 $htmlFile = "$folder\index.html"
 $tempFile = "$folder\index.tmp.html"
 
-$device = "73R4C16C16000421"
+$device = $env:PCDASHBOARD_DEVICE
 
 #Spotify Integration
 $spotifyScript = "$folder\spotify_nowplaying.py"
@@ -39,6 +39,11 @@ if (!(Test-Path $adb)) {
 }
 
 & $adb start-server | Out-Null
+
+if ([string]::IsNullOrWhiteSpace($device)) {
+    $deviceLine = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match "^\\S+\\s+device$" } | Select-Object -First 1
+    if ($deviceLine) { $device = ($deviceLine -split "\\s+")[0] }
+}
 
 $state = & $adb -s $device get-state 2>&1
 $result = $LASTEXITCODE
