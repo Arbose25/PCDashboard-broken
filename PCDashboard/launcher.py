@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import queue
+import socket
+import http.server
 import re
 import shutil
 import subprocess
@@ -79,12 +81,42 @@ def configure_lhm(exe: Path) -> None:
     tree.write(config, encoding="utf-8", xml_declaration=True)
 
 
-def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedProcess:
-    """Find an installed browser and explicitly open the dashboard in that app."""
+HTTP_PORT = 8765
+
+
+class DashboardRequestHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            self.path = "/index.html"
+        elif self.path.split("?", 1)[0] == "/album_art.jpg":
+            self.path = "/album_art.jpg"
+        else:
+            self.send_error(404)
+            return
+        super().do_GET()
+
+    def log_message(self, format, *args):
+        pass
+
+
+def get_lan_ip() -> str:
+    """Find the IPv4 address the Android device can use to reach this PC."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 9))
+        return sock.getsockname()[0]
+    finally:
+        sock.close()
+
+
+def open_dashboard_in_browser(adb: Path, device: str, dashboard_url: str) -> subprocess.CompletedProcess:
+    """Open the HTTP dashboard in an installed Android browser."""
     package_result = run_capture(
         [str(adb), "-s", device, "shell", "pm", "list", "packages"], timeout=15
     )
-
     installed = set()
     for line in package_result.stdout.splitlines():
         match = re.search(r"package:([A-Za-z0-9_.]+)", line.strip(), re.IGNORECASE)
@@ -100,57 +132,43 @@ def open_dashboard_in_browser(adb: Path, device: str) -> subprocess.CompletedPro
         "org.mozilla.firefox_beta",
         "org.mozilla.firefox_nightly",
         "org.mozilla.fenix",
-        "org.mozilla.fennec_fdroid",
         "com.android.browser",
         "com.microsoft.emmx",
         "com.brave.browser",
-        "org.chromium.chrome",
     ]
-
-    # Verify candidates individually if this Android build formats package-list output differently.
     candidates = [pkg for pkg in browser_packages if pkg in installed]
     if not candidates:
-        for package in browser_packages:
-            path_result = run_capture(
-                [str(adb), "-s", device, "shell", "pm", "path", package], timeout=8
-            )
-            if path_result.returncode == 0 and "package:" in path_result.stdout.lower():
-                candidates.append(package)
+        raise RuntimeError(
+            "No supported Android browser package was detected. "
+            "Chrome or Firefox should appear in the Android package list."
+        )
 
     attempts = []
-    dashboard_uri = "file:///sdcard/PCDashboard/index.html"
-
     for package in candidates:
         result = run_capture([
             str(adb), "-s", device, "shell", "am", "start",
             "-a", "android.intent.action.VIEW",
-            "-d", dashboard_uri,
-            "-t", "text/html",
+            "-d", dashboard_url,
             "-p", package,
         ], timeout=20)
-
         output = (result.stdout + "\n" + result.stderr).strip()
-        lower_output = output.lower()
+        lower = output.lower()
         failed = (
             result.returncode != 0
-            or "error:" in lower_output
-            or "exception" in lower_output
-            or "unable to resolve" in lower_output
-            or "no activity found" in lower_output
-            or "permission denial" in lower_output
+            or "error:" in lower
+            or "exception" in lower
+            or "unable to resolve" in lower
+            or "no activity found" in lower
+            or "permission denial" in lower
         )
         attempts.append(f"{package}: {output or 'no response'}")
         if not failed:
             return result
 
-    attempt_text = "\n".join(attempts) if attempts else "No candidate browser package was detected."
-
     raise RuntimeError(
-        "PC Dashboard detected browser packages but Android could not resolve the local HTML file.\n\n"
-        f"Browser candidates: {', '.join(candidates) if candidates else 'none'}\n"
-        f"Launch results:\n{attempt_text}\n\n"
-        "The BROWSABLE category has been omitted for local file URLs. "
-        "Please send this diagnostic message."
+        "Android detected browsers but could not launch the dashboard URL.\n\n"
+        f"Dashboard URL: {dashboard_url}\n"
+        + "\n".join(attempts)
     )
 
 
@@ -170,6 +188,9 @@ class DashboardApp:
         self.monitor_proc: subprocess.Popen | None = None
         self.lhm_proc: subprocess.Popen | None = None
         self.owns_lhm = False
+        self.http_server = None
+        self.http_thread = None
+        self.dashboard_url = None
         self.log_handle = None
         self.running = False
         self.starting = False
@@ -341,6 +362,49 @@ class DashboardApp:
             self.refresh_devices()
         self.root.after(5000, self._scheduled_device_refresh)
 
+    def _start_dashboard_server(self) -> str:
+        if self.http_server is None:
+            try:
+                self.http_server = http.server.ThreadingHTTPServer(
+                    ("0.0.0.0", HTTP_PORT), DashboardRequestHandler
+                )
+            except OSError as exc:
+                raise RuntimeError(
+                    f"Could not start the dashboard HTTP server on port {HTTP_PORT}: {exc}"
+                )
+            self.http_thread = threading.Thread(
+                target=self.http_server.serve_forever, daemon=True
+            )
+            self.http_thread.start()
+
+        try:
+            lan_ip = get_lan_ip()
+        except OSError as exc:
+            raise RuntimeError(
+                "Could not determine this PC's local network address. "
+                "Connect the PC to the same Wi-Fi/LAN as the Android device."
+            ) from exc
+
+        if not lan_ip or lan_ip.startswith("127."):
+            raise RuntimeError(
+                "No usable LAN IPv4 address was found. Connect the PC and Android device "
+                "to the same Wi-Fi/LAN network."
+            )
+
+        self.dashboard_url = f"http://{lan_ip}:{HTTP_PORT}/"
+        return self.dashboard_url
+
+    def _stop_dashboard_server(self) -> None:
+        if self.http_server is not None:
+            try:
+                self.http_server.shutdown()
+                self.http_server.server_close()
+            except Exception:
+                pass
+            self.http_server = None
+            self.http_thread = None
+            self.dashboard_url = None
+
     def _server_ready(self) -> bool:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{LHM_PORT}/data.json", timeout=2) as response:
@@ -461,7 +525,8 @@ class DashboardApp:
                 if art.returncode != 0:
                     self.post("message", "Dashboard transferred; album artwork transfer failed.")
             self.post("status", "adb|Connected: " + device)
-            opened = open_dashboard_in_browser(self.adb, device)
+            dashboard_url = self._start_dashboard_server()
+            opened = open_dashboard_in_browser(self.adb, device, dashboard_url)
             if opened.returncode != 0:
                 raise RuntimeError("Dashboard transferred, but Android could not open it:\n" + opened.stderr)
             self.post("status", "tablet|Opening dashboard in Android browser…")
@@ -476,7 +541,8 @@ class DashboardApp:
             messagebox.showinfo("PC Dashboard", "No Android device selected.")
             return
         try:
-            result = open_dashboard_in_browser(self.adb, device)
+            dashboard_url = self._start_dashboard_server()
+            result = open_dashboard_in_browser(self.adb, device, dashboard_url)
             if result.returncode != 0:
                 messagebox.showerror("PC Dashboard", result.stderr or result.stdout)
         except Exception as exc:
@@ -489,6 +555,7 @@ class DashboardApp:
         os.startfile(path)
 
     def stop_processes(self) -> None:
+        self._stop_dashboard_server()
         if self.monitor_proc and self.monitor_proc.poll() is None:
             self.monitor_proc.terminate()
             try:
