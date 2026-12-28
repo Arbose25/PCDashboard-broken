@@ -154,63 +154,56 @@ function Make-Graph($history, $color) {
 # ------------------------------------------
 
 function Find-LHMSensor($nodes, $sensorId) {
-
     foreach ($node in $nodes) {
-
-        if ($node.SensorId -eq $sensorId) {
-            return $node
-        }
-
+        if ($sensorId -and $node.SensorId -eq $sensorId) { return $node }
         if ($node.Children) {
-
             $found = Find-LHMSensor $node.Children $sensorId
-
-            if ($null -ne $found) {
-                return $found
-            }
+            if ($null -ne $found) { return $found }
         }
     }
-
     return $null
 }
 
-function Get-Temperature($sensorId) {
+function Find-LHMTemperature($nodes, $pattern) {
+    foreach ($node in $nodes) {
+        if ($node.Type -eq "Temperature" -and [string]$node.Value -and [string]$node.Name -match $pattern) {
+            return $node
+        }
+        if ($node.Children) {
+            $found = Find-LHMTemperature $node.Children $pattern
+            if ($null -ne $found) { return $found }
+        }
+    }
+    return $null
+}
 
+function Get-Temperature($kind) {
     try {
+        $data = Invoke-RestMethod -Uri "http://127.0.0.1:8085/data.json" -TimeoutSec 2 -ErrorAction Stop
+        $sensor = $null
 
-        $data = Invoke-RestMethod `
-            -Uri "http://127.0.0.1:8085/data.json" `
-            -TimeoutSec 2 `
-            -ErrorAction Stop
-
-        $sensor = Find-LHMSensor $data $sensorId
-
-        if ($null -ne $sensor) {
-
-            $number = [regex]::Match(
-                [string]$sensor.Value,
-                '-?\d+(\.\d+)?'
-            )
-
-            if ($number.Success) {
-                return [math]::Round(
-                    [double]::Parse(
-                        $number.Value,
-                        [Globalization.CultureInfo]::InvariantCulture
-                    ),
-                    0
-                )
+        if ($kind -eq "GPU") {
+            $sensor = Find-LHMTemperature $data "GPU Core|GPU Temperature|Core"
+        }
+        elseif ($kind -eq "CPU") {
+            $sensor = Find-LHMTemperature $data "CPU Package|Tctl/Tdie|CPU Die|Core #1|Core 1"
+            if ($null -eq $sensor) {
+                $sensor = Find-LHMTemperature $data "Core"
             }
         }
 
+        if ($null -ne $sensor) {
+            $number = [regex]::Match([string]$sensor.Value, '-?\d+(\.\d+)?')
+            if ($number.Success) {
+                return [math]::Round([double]::Parse($number.Value, [Globalization.CultureInfo]::InvariantCulture), 0)
+            }
+        }
     }
     catch {
         return "N/A"
     }
-
     return "N/A"
 }
-
 
 # ------------------------------------------
 # MAIN MONITORING LOOP
@@ -304,8 +297,8 @@ while ($true) {
     $disk = Get-CounterValue '\PhysicalDisk(_Total)\% Disk Time'
 
     # CPU AND GPU TEMPERATURE
-    $cpuTemp = Get-Temperature "/amdcpu/0/temperature/2"
-    $gpuTemp = Get-Temperature "/gpu-intel/0xE20B/temperature/0"
+    $cpuTemp = Get-Temperature "CPU"
+    $gpuTemp = Get-Temperature "GPU"
     Write-Host "CPU Temperature: $cpuTemp"
     Write-Host "GPU Temperature: $gpuTemp"
 
