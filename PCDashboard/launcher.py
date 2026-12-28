@@ -95,9 +95,11 @@ class DashboardApp:
         self.log_handle = None
         self.running = False
         self.starting = False
+        self._auto_start_pending = True
         self._build_ui()
         self.refresh_devices()
         self.root.after(150, self._process_events)
+        self.root.after(5000, self._scheduled_device_refresh)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         # One-click behavior: if an authorized Android device is already connected,
         # start the complete PC + tablet pipeline automatically after the window appears.
@@ -244,6 +246,9 @@ class DashboardApp:
                 self.device_combo.set(current if current in devices else devices[0])
                 self.status_vars["adb"].set(f"{len(devices)} device(s) ready")
                 self.message_var.set("Select the Android device, then choose START ALL.")
+                if self._auto_start_pending:
+                    self._auto_start_pending = False
+                    self.root.after(800, self.start_all)
             elif unauthorized:
                 self.status_vars["adb"].set("USB authorization required")
                 self.message_var.set("Unlock the tablet and accept the USB debugging authorization prompt.")
@@ -252,6 +257,11 @@ class DashboardApp:
         except Exception as exc:
             self.status_vars["adb"].set("ADB error")
             self.message_var.set(str(exc))
+
+    def _scheduled_device_refresh(self) -> None:
+        if not self.running and not self.starting:
+            self.refresh_devices()
+        self.root.after(5000, self._scheduled_device_refresh)
 
     def _server_ready(self) -> bool:
         try:
