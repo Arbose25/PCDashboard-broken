@@ -10,7 +10,6 @@ DefaultDirName={autopf}\PCDashboard
 DefaultGroupName=PC Dashboard
 OutputDir=dist
 OutputBaseFilename=PCDashboard-Setup-Windows-x64
-SetupArchitecture=x64
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 Compression=lzma2
