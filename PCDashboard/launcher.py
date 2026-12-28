@@ -386,7 +386,8 @@ class DashboardApp:
             opened = run_capture([
                 str(self.adb), "-s", device, "shell", "am", "start",
                 "-a", "android.intent.action.VIEW",
-                "-d", "file:///sdcard/PCDashboard/index.html"
+                "-d", "file:///sdcard/PCDashboard/index.html",
+                "-t", "text/html"
             ], timeout=15)
             if opened.returncode != 0:
                 raise RuntimeError("Dashboard transferred, but Android could not open it:\n" + opened.stderr)
