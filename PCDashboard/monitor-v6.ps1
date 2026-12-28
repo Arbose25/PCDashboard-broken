@@ -216,6 +216,43 @@ function Get-Temperature($sensorId) {
 # MAIN MONITORING LOOP
 # ------------------------------------------
 
+# DETECT HARDWARE NAMES FOR THIS PC
+$processorName = "Processor information unavailable"
+$gpuName = "Graphics adapter unavailable"
+
+try {
+    $processor = Get-CimInstance Win32_Processor -ErrorAction Stop |
+        Select-Object -First 1
+    if ($processor.Name) {
+        $processorName = ([string]$processor.Name).Trim()
+    }
+}
+catch {}
+
+try {
+    $videoAdapters = @(Get-CimInstance Win32_VideoController -ErrorAction Stop |
+        Where-Object {
+            $_.Name -and
+            $_.Name -notmatch 'Microsoft Basic|Remote Display|Virtual Display|Parsec|Indirect Display'
+        })
+
+    # Prefer a named discrete NVIDIA/AMD/Intel Arc adapter over an integrated GPU.
+    $preferredGpu = $videoAdapters |
+        Where-Object { $_.Name -match 'NVIDIA|GeForce|RTX|GTX|Radeon RX|Intel Arc' } |
+        Select-Object -First 1
+
+    if ($preferredGpu) {
+        $gpuName = ([string]$preferredGpu.Name).Trim()
+    }
+    elseif ($videoAdapters.Count -gt 0) {
+        $gpuName = ([string]$videoAdapters[0].Name).Trim()
+    }
+}
+catch {}
+
+$processorNameHTML = [System.Net.WebUtility]::HtmlEncode($processorName)
+$gpuNameHTML = [System.Net.WebUtility]::HtmlEncode($gpuName)
+
 $previousNetwork = $null
 $previousTime = Get-Date
 
@@ -690,7 +727,7 @@ h2 {
             $cpu%
         <span class="temp">$cpuTemp&deg;C</span>
         </div>
-    <div class="small">PROCESSOR</div>
+    <div class="small">$processorNameHTML</div>
     </div>
 
     <div class="card">
@@ -699,7 +736,7 @@ h2 {
         $gpu%
         <span class="temp">$gpuTemp&deg;C</span>
         </div>
-        <div class="small">INTEL ARC B580</div>
+        <div class="small">$gpuNameHTML</div>
     </div>
 
     <div class="card">
