@@ -8,6 +8,7 @@ AppVersion={#AppVersion}
 AppPublisher=PC Dashboard
 DefaultDirName={autopf}\PCDashboard
 DefaultGroupName=PC Dashboard
+SourceDir=..
 OutputDir=dist
 OutputBaseFilename=PCDashboard-Setup-Windows-x64
 ArchitecturesInstallIn64BitMode=x64
