@@ -7,13 +7,13 @@
 
 $adb = if ($env:PCDASHBOARD_ADB) { $env:PCDASHBOARD_ADB } else { Join-Path $PSScriptRoot "platform-tools\adb.exe" }
 $folder = if ($env:PCDASHBOARD_ROOT) { $env:PCDASHBOARD_ROOT } else { $PSScriptRoot }
-$htmlFile = "$folder\index.html"
+$htmlFile = Join-Path $folder "index.html"
 $tempFile = Join-Path $folder ("index." + $PID + ".tmp.html")
 
 $device = $env:PCDASHBOARD_DEVICE
 
 #Spotify Integration
-$spotifyScript = "$folder\spotify_nowplaying.py"
+$spotifyScript = Join-Path $folder "spotify_nowplaying.py"
 
 $spotifyTitle = "Nothing playing"
 $spotifyArtist = "Open Spotify to start"
@@ -34,27 +34,32 @@ Write-Host "        MONOCHROME"
 Write-Host "=================================="
 
 if (!(Test-Path $adb)) {
-    Write-Host "ADB executable not found!"
-    exit
+    Write-Host "ADB executable not found: $adb"
+    exit 1
 }
 
 & $adb start-server | Out-Null
 
 if ([string]::IsNullOrWhiteSpace($device)) {
-    $deviceLine = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match "^\\S+\\s+device$" } | Select-Object -First 1
-    if ($deviceLine) { $device = ($deviceLine -split "\\s+")[0] }
+    $deviceLine = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '^\S+\s+device$' } | Select-Object -First 1
+    if ($deviceLine) { $device = ($deviceLine -split '\s+')[0] }
+}
+
+if ([string]::IsNullOrWhiteSpace($device)) {
+    Write-Host "No authorized Android device found. Connect the device and enable USB debugging."
+    exit 1
 }
 
 $state = & $adb -s $device get-state 2>&1
 $result = $LASTEXITCODE
 
-& $adb -s $device shell mkdir -p /sdcard/PCDashboard | Out-Null
-
 if ($result -ne 0 -or "$state".Trim() -ne "device") {
-    Write-Host "Huawei tablet not connected!"
+    Write-Host "Android device not ready or authorization is pending."
     Write-Host $state
-    exit
+    exit 1
 }
+
+& $adb -s $device shell mkdir -p /sdcard/PCDashboard | Out-Null
 
 Write-Host "Huawei tablet connected!"
 Write-Host "Starting V4 monitoring..."
@@ -341,7 +346,15 @@ while ($true) {
 
 try {
 
-    $spotifyRaw = & py -3 $spotifyScript 2>$null
+    if ($env:PCDASHBOARD_SPOTIFY_EXE -and (Test-Path $env:PCDASHBOARD_SPOTIFY_EXE)) {
+        $spotifyRaw = & $env:PCDASHBOARD_SPOTIFY_EXE 2>$null
+    }
+    elseif (Get-Command py -ErrorAction SilentlyContinue) {
+        $spotifyRaw = & py -3 $spotifyScript 2>$null
+    }
+    else {
+        throw "Spotify helper is unavailable"
+    }
 
     $spotifyData = ($spotifyRaw -join "`n") |
         ConvertFrom-Json -ErrorAction Stop
